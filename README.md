@@ -100,26 +100,54 @@ uv run python test_agent.py
 
 ### Launch the Web UI
 
-After deploying the agent, you can launch a web interface:
+After deploying the agent, you can launch a web interface with a modern, feature-rich UI:
 
 ```bash
-# Install Gradio (if not already installed via requirements.txt)
-pip install gradio
-
-# Launch the UI
+# Launch the UI (Gradio is already included in requirements.txt)
 uv run python ui.py
 ```
 
 The UI will be available at:
 - Local: http://localhost:7860
-- Public: A shareable link will be displayed in the terminal
+- Public: A shareable link will be displayed in the terminal (looks like: https://xxxxx.gradio.live)
 
 **UI Features:**
-- 💬 Chat interface with conversation history
-- 👤 Broker profile setup form
-- 📈 Quick stock price lookup
-- 📊 Quick action buttons for common queries
-- 📤 Export conversation history
+
+#### 💬 Chat Interface
+- Real-time conversation with your market trends agent
+- Message history with user/assistant differentiation
+- Professional avatars for better visual distinction
+- Quick action buttons for common market queries
+
+#### 👤 Broker Profile Setup
+- Form-based interface for structured broker information
+- Fields for: Name, Company, Role, News Preferences, Industry Interests, Investment Strategy, Risk Tolerance
+- Automatic profile storage in AgentCore Memory
+- Instant acknowledgment of profile setup
+
+#### 📈 Stock Lookup
+- Quick stock price queries with examples
+- Real-time market data from Yahoo Finance
+- Performance analysis and key metrics
+- Support for all major stock symbols
+
+#### 📊 Quick Actions
+- **Market Overview**: Get today's market summary
+- **Latest News**: Top financial headlines
+- **Tech Stocks**: Technology sector analysis
+- One-click access to common queries
+
+#### 📤 Export Functionality
+- Export full conversation history to text file
+- Formatted output for easy sharing
+- Preserves complete conversation context
+
+**Example Usage:**
+1. Open the UI in your browser
+2. Go to "👤 Broker Profile" tab and fill in your information
+3. Switch to "💬 Chat" tab and start asking market questions
+4. Use quick action buttons for instant insights
+5. Export conversations for record keeping
 
 ## Usage Examples
 
