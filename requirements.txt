@@ -1,0 +1,8 @@
+langgraph
+langchain-aws
+langchain-core
+boto3
+playwright
+bedrock-agentcore
+bedrock-agentcore-starter-toolkit
+gradio>=4.0.0
