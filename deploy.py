@@ -155,7 +155,8 @@ class MarketTrendsAgentDeployer:
         agent_name: str,
         role_name: str = "MarketTrendsAgentRole",
         entrypoint: str = "market_trends_agent.py",
-        requirements_file: str = None
+        requirements_file: str = None,
+        auto_update: bool = True
     ) -> str:
         """Deploy the Market Trends Agent with all requirements"""
         
@@ -207,7 +208,11 @@ class MarketTrendsAgentDeployer:
             logger.info("   ⬆️ Pushing to ECR...")
             logger.info("   🏗️ Creating AgentCore Runtime...")
             
-            runtime.launch()
+            if auto_update:
+                logger.info("   🔄 Auto-update enabled: will update existing agent if found")
+                runtime.launch(auto_update_on_conflict=True)
+            else:
+                runtime.launch(auto_update_on_conflict=False)
             
             logger.info("✅ Launch completed")
             

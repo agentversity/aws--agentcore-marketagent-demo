@@ -7,6 +7,7 @@ from tools import parse_broker_profile_from_message, generate_market_summary_for
 from tools import create_memory, create_memory_tools
 from datetime import datetime
 import logging
+import threading
 
 app = BedrockAgentCoreApp()
 
@@ -250,21 +251,64 @@ def create_market_trends_agent():
     # Compile the graph
     return graph_builder.compile()
 
-# Initialize the agent
-agent = create_market_trends_agent()
+# Lazy initialization - only create agent when first invoked
+_agent = None
+_agent_lock = threading.Lock()
+
+def get_agent():
+    """Get or create the agent instance (lazy initialization with thread safety)"""
+    global _agent
+    if _agent is None:
+        with _agent_lock:
+            # Double-check pattern to avoid race conditions
+            if _agent is None:
+                logger.info("Initializing market trends agent...")
+                _agent = create_market_trends_agent()
+                logger.info("Market trends agent initialized successfully")
+    return _agent
 
 @app.entrypoint
 def market_trends_agent_runtime(payload):
     """
     Invoke the market trends agent with a payload for AgentCore Runtime
     """
-    user_input = payload.get("prompt")
-    
-    # Create the input in the format expected by LangGraph
-    response = agent.invoke({"messages": [HumanMessage(content=user_input)]})
-    
-    # Extract the final message content
-    return response["messages"][-1].content
+    try:
+        # Handle payload - can be dict or string
+        if isinstance(payload, str):
+            import json
+            payload = json.loads(payload)
+        
+        user_input = payload.get("prompt") if isinstance(payload, dict) else str(payload)
+        
+        if not user_input:
+            logger.error("No prompt provided in payload")
+            return "Error: No prompt provided. Please provide a 'prompt' field in the payload."
+        
+        logger.info(f"Received request with prompt: {user_input[:100]}...")
+        
+        # Get agent (lazy initialization)
+        agent = get_agent()
+        
+        # Create the input in the format expected by LangGraph
+        response = agent.invoke({"messages": [HumanMessage(content=user_input)]})
+        
+        # Extract the final message content
+        if response and "messages" in response and len(response["messages"]) > 0:
+            final_message = response["messages"][-1]
+            if hasattr(final_message, 'content'):
+                content = final_message.content
+                logger.info(f"Returning response: {content[:100]}...")
+                return content
+            else:
+                logger.error(f"Final message has no content attribute: {type(final_message)}")
+                return str(final_message)
+        else:
+            logger.error(f"Invalid response format: {response}")
+            return "Error: Invalid response from agent"
+            
+    except Exception as e:
+        logger.error(f"Error in market_trends_agent_runtime: {e}", exc_info=True)
+        return f"Error processing request: {str(e)}"
 
 def market_trends_agent_local(payload):
     """
@@ -277,6 +321,9 @@ def market_trends_agent_local(payload):
         str: The agent's response containing market analysis and data
     """
     user_input = payload.get("prompt")
+    
+    # Get agent (lazy initialization)
+    agent = get_agent()
     
     # Create the input in the format expected by LangGraph
     response = agent.invoke({"messages": [HumanMessage(content=user_input)]})
