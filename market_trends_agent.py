@@ -136,15 +136,11 @@ def create_market_trends_agent():
        - Provide recommendations aligned with their stored investment style and preferences
        - Maintain professional relationships through consistent, personalized service
     
-    **IMMEDIATE ACTION REQUIRED FOR EVERY MESSAGE:**
-    Before doing ANYTHING else, check if the user message contains:
-    - Names (Name: X, I'm X, My name is X)
-    - Broker cards or profile information
-    - Company/role information
-    - Any identity markers
-    
-    If YES: IMMEDIATELY call identify_broker(user_message) as your FIRST action
-    If NO: Proceed with normal market analysis
+    **EFFICIENT BROKER IDENTIFICATION:**
+    - Only call identify_broker() when the user explicitly introduces themselves or provides profile information
+    - For simple queries (stock prices, market questions), proceed directly without identification
+    - Use identify_broker() only when you detect: "I'm [name]", "Name: [name]", broker cards, or explicit profile updates
+    - For returning users, you can infer identity from context without always calling identify_broker()
     
     CRITICAL: Always use the memory tools to maintain and reference broker financial profiles. This is essential for providing personalized, professional market intelligence services."""
     
@@ -272,6 +268,9 @@ def market_trends_agent_runtime(payload):
     """
     Invoke the market trends agent with a payload for AgentCore Runtime
     """
+    import time
+    start_time = time.time()
+    
     try:
         # Handle payload - can be dict or string
         if isinstance(payload, str):
@@ -287,16 +286,25 @@ def market_trends_agent_runtime(payload):
         logger.info(f"Received request with prompt: {user_input[:100]}...")
         
         # Get agent (lazy initialization)
+        agent_start = time.time()
         agent = get_agent()
+        agent_time = time.time() - agent_start
+        if agent_time > 0.1:
+            logger.info(f"Agent initialization took {agent_time:.2f}s")
         
         # Create the input in the format expected by LangGraph
+        invoke_start = time.time()
         response = agent.invoke({"messages": [HumanMessage(content=user_input)]})
+        invoke_time = time.time() - invoke_start
+        logger.info(f"Agent invoke took {invoke_time:.2f}s")
         
         # Extract the final message content
         if response and "messages" in response and len(response["messages"]) > 0:
             final_message = response["messages"][-1]
             if hasattr(final_message, 'content'):
                 content = final_message.content
+                total_time = time.time() - start_time
+                logger.info(f"Total processing time: {total_time:.2f}s (agent init: {agent_time:.2f}s, invoke: {invoke_time:.2f}s)")
                 logger.info(f"Returning response: {content[:100]}...")
                 return content
             else:
@@ -307,7 +315,8 @@ def market_trends_agent_runtime(payload):
             return "Error: Invalid response from agent"
             
     except Exception as e:
-        logger.error(f"Error in market_trends_agent_runtime: {e}", exc_info=True)
+        total_time = time.time() - start_time
+        logger.error(f"Error in market_trends_agent_runtime after {total_time:.2f}s: {e}", exc_info=True)
         return f"Error processing request: {str(e)}"
 
 def market_trends_agent_local(payload):

@@ -1,5 +1,6 @@
 import time
 import logging
+import requests
 from playwright.sync_api import sync_playwright, Playwright, BrowserType
 from bedrock_agentcore.tools.browser_client import browser_session
 from langchain_core.tools import tool
@@ -147,10 +148,76 @@ def search_news_with_browser(playwright: Playwright, query: str, news_source: st
 
 @tool
 def get_stock_data(symbol: str) -> str:
-    """Get stock data for a given symbol"""
+    """
+    Get stock data for a given symbol using fast API calls.
+    Returns current price, change, volume, and key metrics.
+    """
+    import requests
+    import json
+    
     try:
+        # Use Yahoo Finance API (fast, no browser needed)
+        symbol_upper = symbol.upper().strip()
+        
+        # Try Yahoo Finance API first (fastest)
+        try:
+            url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol_upper}"
+            headers = {
+                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36'
+            }
+            
+            response = requests.get(url, headers=headers, timeout=5)
+            if response.status_code == 200:
+                data = response.json()
+                
+                if 'chart' in data and 'result' in data['chart'] and len(data['chart']['result']) > 0:
+                    result = data['chart']['result'][0]
+                    meta = result.get('meta', {})
+                    
+                    # Extract key data
+                    current_price = meta.get('regularMarketPrice') or meta.get('previousClose')
+                    previous_close = meta.get('previousClose')
+                    
+                    if not current_price:
+                        raise ValueError("No price data available")
+                    
+                    change = (current_price - previous_close) if previous_close else 0
+                    change_percent = (change / previous_close * 100) if previous_close and previous_close > 0 else 0
+                    
+                    # Format response
+                    price_info = f"**{symbol_upper} Stock Information**\n\n"
+                    price_info += f"**Current Price:** ${current_price:.2f}\n"
+                    if previous_close:
+                        price_info += f"**Previous Close:** ${previous_close:.2f}\n"
+                        price_info += f"**Change:** ${change:.2f} ({change_percent:+.2f}%)\n"
+                    else:
+                        price_info += f"**Previous Close:** N/A\n"
+                        price_info += f"**Change:** N/A\n"
+                    
+                    if 'regularMarketVolume' in meta:
+                        price_info += f"**Volume:** {meta['regularMarketVolume']:,}\n"
+                    if 'marketCap' in meta:
+                        market_cap_b = meta['marketCap'] / 1e9
+                        price_info += f"**Market Cap:** ${market_cap_b:.2f}B\n"
+                    if 'fiftyTwoWeekHigh' in meta and 'fiftyTwoWeekLow' in meta:
+                        price_info += f"**52 Week Range:** ${meta['fiftyTwoWeekLow']:.2f} - ${meta['fiftyTwoWeekHigh']:.2f}\n"
+                    if 'trailingPE' in meta:
+                        price_info += f"**P/E Ratio:** {meta['trailingPE']:.2f}\n"
+                    if 'dividendYield' in meta:
+                        price_info += f"**Dividend Yield:** {meta['dividendYield']*100:.2f}%\n"
+                    
+                    company_name = meta.get('longName', meta.get('shortName', symbol_upper))
+                    price_info += f"\n**Company:** {company_name}\n"
+                    
+                    return price_info
+        except Exception as api_error:
+            logger.warning(f"Yahoo Finance API failed: {api_error}, falling back to browser")
+        
+        # Fallback to browser method if API fails
+        logger.info(f"Using browser method for {symbol} (API unavailable)")
         with sync_playwright() as p:
             return get_stock_data_with_browser(p, symbol)
+            
     except Exception as e:
         return f"Error getting stock data for {symbol}: {str(e)}"
 

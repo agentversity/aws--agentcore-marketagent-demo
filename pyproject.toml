@@ -14,6 +14,7 @@ dependencies = [
     "bedrock-agentcore",
     "bedrock-agentcore-starter-toolkit",
     "gradio>=5.49.1",
+    "requests",
 ]
 
 [project.optional-dependencies]

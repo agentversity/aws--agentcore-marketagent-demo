@@ -3,6 +3,7 @@ import gradio as gr
 import boto3
 import json
 import os
+import re
 
 # Load agent ARN (your agent is already deployed)
 def load_agent_arn():
@@ -16,6 +17,71 @@ def load_agent_arn():
 
 # Initialize boto3 client
 client = boto3.client('bedrock-agentcore', region_name='us-east-1')
+
+def clean_response(response_text):
+    """
+    Clean and format agent response for better UI display
+    - Convert literal \n strings to actual newlines
+    - Remove excessive newlines and whitespace
+    - Preserve markdown formatting
+    - Make text more readable
+    """
+    if not response_text:
+        return ""
+    
+    # Handle various escape scenarios for newlines
+    # Convert literal \n strings (escaped newlines) to actual newlines
+    cleaned = response_text
+    
+    # Try to decode if it's a JSON-encoded string
+    try:
+        if cleaned.startswith('"') and cleaned.endswith('"'):
+            cleaned = json.loads(cleaned)
+    except:
+        pass
+    
+    # Replace escaped newlines with actual newlines (handle multiple escape levels)
+    cleaned = cleaned.replace('\\\\n', '\n')  # Double-escaped
+    cleaned = cleaned.replace('\\n', '\n')    # Single-escaped
+    
+    # Also handle other escape sequences that might appear
+    cleaned = cleaned.replace('\\r\\n', '\n')  # Windows line endings
+    cleaned = cleaned.replace('\\r', '\n')     # Old Mac line endings
+    
+    # Strip leading and trailing whitespace
+    cleaned = cleaned.strip()
+    
+    # Replace multiple consecutive newlines (3+) with double newline
+    cleaned = re.sub(r'\n{3,}', '\n\n', cleaned)
+    
+    # Clean up spacing while preserving markdown structure
+    lines = cleaned.split('\n')
+    cleaned_lines = []
+    
+    for line in lines:
+        # Preserve markdown list items, headers, and code blocks
+        is_markdown = (
+            re.match(r'^\s*[-*•]\s+', line) or  # List items
+            re.match(r'^#+\s+', line) or        # Headers
+            re.match(r'^```', line) or          # Code blocks
+            re.match(r'^\s*\*\*', line)         # Bold text
+        )
+        
+        if is_markdown:
+            # Clean extra spaces but preserve markdown structure
+            line = re.sub(r' {2,}', ' ', line)
+            cleaned_lines.append(line)
+        else:
+            # Clean multiple spaces for regular lines
+            line = re.sub(r'[ \t]{2,}', ' ', line)
+            cleaned_lines.append(line.rstrip())
+    
+    cleaned = '\n'.join(cleaned_lines)
+    
+    # Remove any remaining excessive newlines at start/end
+    cleaned = cleaned.strip('\n')
+    
+    return cleaned
 
 def chat_with_agent(message, history):
     """
@@ -34,10 +100,13 @@ def chat_with_agent(message, history):
         # Extract response
         agent_response = response['response'].read().decode('utf-8')
         
+        # Clean and format the response for better display
+        cleaned_response = clean_response(agent_response)
+        
         # Return in messages format for Gradio
         return history + [
             {"role": "user", "content": message},
-            {"role": "assistant", "content": agent_response}
+            {"role": "assistant", "content": cleaned_response}
         ]
         
     except Exception as e:
@@ -63,7 +132,8 @@ Risk Tolerance: {risk}"""
         payload=json.dumps({"prompt": broker_card})
     )
     
-    return response['response'].read().decode('utf-8')
+    agent_response = response['response'].read().decode('utf-8')
+    return clean_response(agent_response)
 
 def get_stock_price(symbol):
     """Quick stock lookup"""
@@ -99,7 +169,15 @@ with gr.Blocks(theme=gr.themes.Soft(), title="Market Trends Agent") as demo:
                 label="Market Intelligence Assistant",
                 height=500,
                 type="messages",
-                avatar_images=("👤", "🤖")
+                # Stock market themed avatars
+                # User: Investor/Trader, Bot: Stock Analyst AI
+                avatar_images=(
+                    "https://api.dicebear.com/7.x/avataaars/svg?seed=Investor&backgroundColor=3b82f6&clothingColor=1e40af",
+                    "https://api.dicebear.com/7.x/bottts/svg?seed=StockAnalyst&backgroundColor=10b981&style=circle"
+                ),
+                show_copy_button=True,
+                bubble_full_width=False,
+                render_markdown=True  # Enable markdown rendering for better formatting
             )
             
             with gr.Row():
